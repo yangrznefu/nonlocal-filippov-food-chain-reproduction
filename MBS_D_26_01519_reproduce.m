@@ -3,6 +3,13 @@ function MBS_D_26_01519_reproduce(task)
 % 'spectral': certified thresholds and CSV table.
 % 'figures': manuscript figures and Turing--Hopf continuation.
 % 'all': both tasks (default).
+% Numerical conventions:
+%   * A first instability requires positive spectral growth after a candidate.
+%     A neutral tangency or neutral endpoint without positive growth is excluded.
+%   * The 2/3 masks filter complete reaction transforms, including linear terms.
+%   * The two-dimensional mask is coordinate-wise, not radial.
+%   * Fig06 uses prescribed modal seeds and finite integration windows; see
+%     make_fig14_bistable_branch_spatial_fates for amplitudes and times.
 if nargin<1, task='all'; end
 switch lower(task)
     case 'spectral'
@@ -108,8 +115,8 @@ for j=1:size(cand,1)
     xb=max(0,xc-h); xa=min(ximax,xc+h);
     [~,~,~,~,Gb,~]=mode_spectrum_th(P,v,w,xb,P.M,Neval);
     [~,~,~,~,Ga,~]=mode_spectrum_th(P,v,w,xa,P.M,Neval);
-    endpoint=(abs(xc-ximax)<1e-10);
-    crossed=(max(Ga)>1e-9) || (endpoint && max(Ga)>=-1e-8);
+    % Do not count a neutral endpoint/tangency without positive growth.
+    crossed=(max(Ga)>1e-9);
     if max(Gb)<1e-7 && crossed
         [~,~,~,~,Gc,~]=mode_spectrum_th(P,v,w,xc,P.M,Neval);
         Gc(n+1)=[];
@@ -456,9 +463,15 @@ nmax=max(certified_nmax(P,low(1),low(2),xi),certified_nmax(P,high(1),high(2),xi)
 assert(discl(il)<0 && Tl(il)>0 && Dl(il)>0,'Low bistable branch is not oscillatory at the selected point.');
 assert(Dh(ih)<0 && Th(ih)<0,'High bistable branch is not stationary-unstable at the selected point.');
 Nx=256; x=(0:Nx-1)'*P.L/Nx;
+% Low branch: prescribed mode-9 seed, relative amplitudes 1e-3 and 5e-4.
+% This is a finite-time calculation to T=125, not a steady-state assertion.
 v0=low(1)*(1+1e-3*cos(2*pi*(il-1)*x/P.L)); w0=low(2)*(1+5e-4*cos(2*pi*(il-1)*x/P.L));
 o.T=125; o.dt=0.02; o.Nx=Nx; o.saveEvery=25; o.enforceSliding=true; o.saveFields=true;
 SL=simulate_sliding_pde(P,v0,w0,xi,M,o);
+% High branch: prescribed mode-6 seed, relative amplitudes 0.02 and 0.01.
+% Since Gh(ih)=3.0834e-5, the visible stripes primarily reflect this seed.
+% Panels (e,f) are seeded finite-time responses to T=400, not evidence of
+% spontaneous pattern growth from a tiny perturbation or nonlinear saturation.
 v0=high(1)*(1+0.02*cos(2*pi*(ih-1)*x/P.L)); w0=high(2)*(1+0.01*cos(2*pi*(ih-1)*x/P.L));
 o.T=400; o.saveEvery=50; SH=simulate_sliding_pde(P,v0,w0,xi,M,o);
 figure('Color','w','Position',[25 25 1280 850]);
@@ -570,7 +583,7 @@ function S=simulate_full_pde_2D(P,u,v,w,epsField,T,dt,etaH)
 N=size(u,1); assert(size(u,2)==N && all(size(v)==[N N]) && all(size(w)==[N N]),'2D fields must be square and equal sized.');
 nSteps=max(1,round(T/dt)); dt=T/nSteps; dh=etaH*P.uT;
 mode=[0:N/2 -N/2+1:-1]; [MX,MY]=meshgrid(mode,mode); KX=2*pi*MX/P.L; KY=2*pi*MY/P.L; KR=sqrt(KX.^2+KY.^2);
-z=KR*P.M; H=ones(size(z)); ii=abs(z)>1e-14; H(ii)=2*besselj(1,z(ii))./z(ii); mask=(abs(MX)<=floor(N/3) & abs(MY)<=floor(N/3));
+z=KR*P.M; H=ones(size(z)); ii=abs(z)>1e-14; H(ii)=2*besselj(1,z(ii))./z(ii); mask=(abs(MX)<=floor(N/3) & abs(MY)<=floor(N/3)); % coordinate-wise 2/3 mask
 for it=1:nSteps
     epsField(u>P.uT+dh)=1; epsField(u<P.uT-dh)=0;
     Kv=real(ifft2(H.*fft2(v))); Kw=real(ifft2(H.*fft2(w)));
@@ -590,7 +603,7 @@ N=size(v,1); assert(size(v,2)==N && all(size(w)==[N N]),'2D fields must be squar
 C=slide_coeff(P); split=competition_split(P,xi); nSteps=max(1,round(T/dt)); dt=T/nSteps;
 mode=[0:N/2 -N/2+1:-1]; [MX,MY]=meshgrid(mode,mode); KX=2*pi*MX/P.L; KY=2*pi*MY/P.L; KR=sqrt(KX.^2+KY.^2);
 z=KR*M; H=ones(size(z)); ii=abs(z)>1e-14; H(ii)=2*besselj(1,z(ii))./z(ii);
-mask=(abs(MX)<=floor(N/3) & abs(MY)<=floor(N/3));
+mask=(abs(MX)<=floor(N/3) & abs(MY)<=floor(N/3)); % coordinate-wise 2/3 mask
 for it=1:nSteps
     Kv=real(ifft2(H.*fft2(v))); Kw=real(ifft2(H.*fft2(w)));
     Rv=(C.m1-C.m2).*v-split.bt1local.*v.^2-split.th1nl.*v.*Kv-P.beta.*v.*w./(P.b+v);
@@ -919,7 +932,8 @@ term=C(q,q,conj(q)) ...
     -2*B(q,A\B(q,conj(q))) ...
     +B(conj(q),(2i*omega*eye(numel(x))-A)\B(q,q));
 G21=p'*term;
-l1=real(G21)/(2*omega);
+a1=real(G21)/2; % cubic coefficient in the original-time radial equation
+l1=a1/omega;    % conventional first Lyapunov coefficient
 end
 
 function [H3,C4]=finite_derivative_tensors(fun,x,h)
@@ -1043,7 +1057,7 @@ end
 function [k,mask]=spectral_grid(L,Nx)
 assert(mod(Nx,2)==0,'Nx must be even for this spectral grid.');
 mode=[0:Nx/2 -Nx/2+1:-1]'; k=(2*pi/L)*mode;
-mask=abs(mode)<=floor(Nx/3);
+mask=abs(mode)<=floor(Nx/3); % applied to complete reaction transforms
 end
 
 function H=tophat_multiplier(k,M)
@@ -2057,7 +2071,7 @@ function [k,mask]=spectral_grid_th(L,Nx)
 assert(mod(Nx,2)==0,'Nx must be even.');
 mode=[0:Nx/2 -Nx/2+1:-1]';
 k=(2*pi/L)*mode;
-mask=abs(mode)<=floor(Nx/3);
+mask=abs(mode)<=floor(Nx/3); % applied to complete reaction transforms
 end
 
 function assert_inside_sliding_th(v,C)
@@ -2109,7 +2123,8 @@ term=C(q,q,conj(q)) ...
     +B(conj(q),(2i*omega*eye(numel(x))-A)\B(q,q));
 
 G21=p'*term;
-l1=real(G21)/(2*omega);
+a1=real(G21)/2; % cubic coefficient in the original-time radial equation
+l1=a1/omega;    % conventional first Lyapunov coefficient
 end
 
 function J=fd_jacobian_th(fun,x)
