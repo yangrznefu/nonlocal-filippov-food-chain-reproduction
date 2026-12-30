@@ -42,17 +42,3 @@ Default output
 
   Thus 'all' produces 10 PNG files and 4 auxiliary files (14 files total),
   'figures' produces 13 files, and 'spectral' produces 1 CSV file.
-
-Optional diagnostic
-  MAKE_W_FIGURE=false by default. Setting it to true additionally creates
-  figures/diagnostic_TH_four_regimes_w.png. This is not a manuscript figure.
-
-Notes
-  RUN_PDE_VALIDATION=true by default. Setting it to false skips the four-region
-  PDE validation, Fig08, the optional diagnostic, and TH_region_summary.csv.
-  The LaTeX source checks ./figures/ first and also accepts PNG files placed
-  beside the .tex file. Existing figures can therefore be used without rerunning
-  MATLAB. Existing and newly generated figure windows are never closed. The
-  four-region integrations report progress at 25%, 50%, 75%, and 100%.
-  The script was statically checked in the revision environment; a full
-  MATLAB R2016a run was not performed there.
